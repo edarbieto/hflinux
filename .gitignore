@@ -1,0 +1,5 @@
+# Local test files: logs and configs uploaded from test machines
+inbox/
+# Local dev notes and the VM file-exchange server (not part of the scripts)
+CLAUDE.md
+server.py
