@@ -675,7 +675,7 @@ exec --no-startup-id xss-lock --transfer-sleep-lock -- env XSECURELOCK_FONT="$UI
 bindsym $I3_MOD+l exec --no-startup-id loginctl lock-session
 # Wallpaper: ~/.fehbg, written by hflinux-desktop wallpaper or by azote (via feh).
 # Run through the autorandr hook, which ends with ~/.fehbg: autorandr skips the
-# hook at login when the layout is unchanged, and the color depth cap must apply
+# hook at login when the layout is unchanged, and the color depth must apply
 exec --no-startup-id ~/.config/autorandr/postswitch
 # Next / previous wallpaper on the theme (wallhaven.cc), show it in its folder
 bindsym $I3_MOD+bracketright exec --no-startup-id hflinux-desktop wallpaper next
@@ -824,17 +824,33 @@ EOF
 
   # Monitors: lay them out with arandr, then `autorandr --save <name>`. autorandr
   # re-applies the matching profile at login (xdg autostart, via dex) and on
-  # hotplug (udev rule). This hook caps the color depth and redraws the
+  # hotplug (udev rule). This hook sets the color depth and redraws the
   # wallpaper for the new layout; i3 also runs it at login.
   write_once ~/.config/autorandr/postswitch <<'EOF'
 #!/bin/sh
-# Cap every output at 8 bpc. X11 draws 8 bits per channel, so more on the link
-# adds nothing, and i915 defaults HDMI to the deepest color the EDID claims:
-# 12 bpc runs 1080p60 at 222.75 MHz TMDS, at the edge of old TVs' 225 MHz
-# limit, and the screen goes black. Disconnected outputs keep the value for
-# when something is plugged in.
-for o in $(xrandr | awk '/connected/ {print $1}'); do
-  xrandr --output "$o" --set "max bpc" 8 2>/dev/null
+# Color depth: the driver's default (the deepest color the screen claims, if it
+# fits the link), except for screens listed in FORCE_8BPC, whose deep color
+# doesn't work although their EDID claims it. The kernel keeps a list like this
+# (EDID_QUIRK_FORCE_8BPC in drm_edid.c); these aren't in it yet.
+# An entry is EDID bytes 8-11 (vendor + product) in hex, e.g. for HDMI-1:
+#   xrandr --verbose | sed -n '/^HDMI-1 /,/^[^ \t]/p' | sed -n '/EDID:/{n;p}' | cut -c19-26
+FORCE_8BPC="
+4c2d7a0a  Samsung TV, 2012 (SAM 2682): black at 12 bpc (1080p60, 222.75 MHz)
+"
+# Both values are set every time: "max bpc" stays on the port when another
+# screen is plugged in. It applies at once, no modeset needed.
+xrandr --verbose | awk -v list="$FORCE_8BPC" '
+  /^[^ \t]/ { out = ($2 == "connected") ? $1 : ""; edid = bpc = 0; next }
+  !out { next }
+  edid { id[out] = substr($1, 17, 8); edid = 0; next }   # first EDID line
+  /^\tEDID:/ { edid = 1; next }
+  /^\tmax bpc:/ { bpc = 1; next }
+  bpc && /range:/ { gsub(/[^0-9,]/, ""); split($0, r, ","); max[out] = r[2]; bpc = 0 }
+  END {
+    for (o in max) print o, (id[o] != "" && index(list, "\n" id[o] " ") ? 8 : max[o])
+  }
+' | while read -r out bpc; do
+  xrandr --output "$out" --set "max bpc" "$bpc" 2>/dev/null
 done
 [ -x ~/.fehbg ] && exec ~/.fehbg
 EOF
