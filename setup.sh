@@ -99,7 +99,8 @@ VOLUME_STEP=5; BRIGHTNESS_STEP=5   # % per key press
 # swap_lalt_lwin: the left Alt key sends Super and the left Win key sends Alt.
 # Left only, so the right Alt stays AltGr for the accents.
 X11_LAYOUT=us; X11_VARIANT=altgr-intl; X11_OPTIONS=altwin:swap_lalt_lwin
-# Fonts: UI (i3, GTK, default sans-serif) and monospace (terminal, code).
+# Fonts: UI (GTK, notifications, lock screen, default sans-serif) and monospace
+# (terminal, code, i3 tabs and bar, rofi).
 # Sizes in points: 10.5 pt = 14 px at 96 dpi.
 UI_FONT="Source Sans 3";       UI_FONT_SIZE=10.5
 MONO_FONT="Iosevka Nerd Font"; MONO_FONT_SIZE=11
@@ -351,7 +352,7 @@ step_aur() {
 install_desktop_helper() {
   {
     echo '#!/bin/bash'
-    echo "VOLUME_STEP=$VOLUME_STEP BRIGHTNESS_STEP=$BRIGHTNESS_STEP MONO_FONT_SIZE=$MONO_FONT_SIZE"
+    echo "VOLUME_STEP=$VOLUME_STEP BRIGHTNESS_STEP=$BRIGHTNESS_STEP"
     cat <<'EOF'
 # hflinux-desktop - helpers for the i3 config (installed by hflinux setup.sh)
 #   status          i3bar status line: i3status + screen brightness
@@ -605,7 +606,7 @@ case ${1-} in
     # i3status has no brightness module: its volume format ends in @BR@
     i3status | while IFS= read -r line; do
       b=$(brightness)
-      printf '%s\n' "${line//@BR@/${b:+ | Br: $b%}}"
+      printf '%s\n' "${line//@BR@/${b:+ | 󰖨  $b%}}"
     done ;;
   osd)
     case ${2-} in
@@ -664,8 +665,7 @@ case ${1-} in
   keys)
     # Mod = the physical left Alt key (it sends Super). Keep in sync with the
     # i3 config written by setup.sh and with README's Keys section.
-    # Monospace here (rofi's font is the UI one): the columns must line up.
-    rofi -dmenu -i -no-custom -font "monospace $MONO_FONT_SIZE" \
+    rofi -dmenu -i -no-custom \
       -theme-str 'window { width: 46em; } listview { lines: 35; }' \
       >/dev/null <<'KEYS' || true
 Mod = left Alt
@@ -767,6 +767,8 @@ step_desktop() {
   #    hflinux-desktop, for the OSD and the brightness in the bar
   #  - the bar sits at the top, its tray on the primary output (otherwise i3bar
   #    may put it on an external monitor)
+  #  - i3 (tabs and bar) uses the monospace font: the bar's Nerd Font icons
+  #    overlapped the text when reached by fallback from the UI font
   # Tray apps (nm-applet, blueman) start through the stock config's `dex --autostart`.
   install_desktop_helper
   {
@@ -775,8 +777,8 @@ step_desktop() {
         -e "/^bindsym \(\$mod\|$I3_MOD\)+\(d\|space\|Shift+e\) /d" \
         -e '/^bindsym XF86Audio\(RaiseVolume\|LowerVolume\|Mute\) /d' \
         -e 's/^\(bindsym .* move container to workspace number \([$]ws[0-9]*\)\)$/\1; workspace number \2/' \
-        -e 's/^\([[:space:]]*\)status_command i3status$/\1status_command hflinux-desktop status\n\1position top\n\1tray_output primary/' \
-        -e '/^exec .*xss-lock/d' -e "s/^font pango:.*/font pango:$UI_FONT $UI_FONT_SIZE/" /etc/i3/config
+        -e "s/^\([[:space:]]*\)status_command i3status\$/\1status_command hflinux-desktop status\n\1position top\n\1tray_output primary/" \
+        -e '/^exec .*xss-lock/d' -e "s/^font pango:.*/font pango:monospace $MONO_FONT_SIZE/" /etc/i3/config
     cat <<EOF
 
 # --- hflinux --------------------------------------------------------------
@@ -850,7 +852,7 @@ EOF
     warn "~/.config/i3/config: the bar doesn't use hflinux-desktop status (no brightness in the bar)"
   fi
 
-  # Bar: plain text, no icons. "@BR@" is where hflinux-desktop status puts the
+  # Bar: Nerd Font icons (the bar uses the monospace font), no labels. "@BR@" is where hflinux-desktop status puts the
   # screen brightness (i3status has no brightness module).
   write_once ~/.config/i3status/config <<'EOF'
 general {
@@ -862,46 +864,51 @@ order += "wireless _first_"
 order += "ethernet _first_"
 order += "battery all"
 order += "disk /"
+order += "cpu_usage"
 order += "memory"
 order += "volume master"
 order += "tztime local"
 
 wireless _first_ {
-        format_up = "W: %essid %quality"
-        format_down = "W: down"
+        format_up = "󰖩  %essid %quality"
+        format_down = "󰖪"
 }
 ethernet _first_ {
-        format_up = "E: %ip"
-        format_down = "E: down"
+        format_up = "󰈀  %ip"
+        format_down = "󰈂"
 }
 battery all {
-        format = "Ba: %percentage %status"
-        format_down = "Ba: none"
-        status_chr = "chr"
-        status_bat = "bat"
-        status_full = "full"
-        status_unk = "?"
+        format = "%status  %percentage"
+        format_down = "󰂑"
+        status_chr = "󰂄"
+        status_bat = "󰁹"
+        status_full = "󰚥"
+        status_idle = "󰚥"
+        status_unk = "󰂑"
         integer_battery_capacity = true
         low_threshold = 10
 }
 disk "/" {
-        format = "Di: %avail"
+        format = "󰋊  %avail"
+}
+cpu_usage {
+        format = "󰓅  %usage"
 }
 memory {
-        format = "Me: %used"
+        format = "󰍛  %used"
 }
 volume master {
-        format = "Vo: %volume@BR@"
-        format_muted = "Vo: mute@BR@"
+        format = "󰕾  %volume@BR@"
+        format_muted = "󰝟@BR@"
         device = "pulse"
 }
 tztime local {
-        format = "%Y-%m-%d %H:%M"
+        format = "%a %Y-%m-%d %-I:%M %p"
 }
 EOF
 
-  # Launcher: a small centered box, fuzzy matching, no icons, in the UI font
-  # (like the i3 bar, tabs and GTK apps)
+  # Launcher: a small centered box, fuzzy matching, no icons, in the monospace
+  # font like i3 (Iosevka Nerd costs rofi ~20 ms more than the UI font)
   write_once ~/.config/rofi/config.rasi <<EOF
 configuration {
     modes: "drun,run,window";
@@ -910,7 +917,7 @@ configuration {
     matching: "fuzzy";
     sort: true;
     sorting-method: "fzf";
-    font: "$UI_FONT $UI_FONT_SIZE";
+    font: "monospace $MONO_FONT_SIZE";
 }
 /* Every rule below overrides rofi's built-in theme, which is still applied
    underneath: window padding, a 2px dashed line above the list, alternating
