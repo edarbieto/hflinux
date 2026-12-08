@@ -40,10 +40,10 @@ PACMAN_PACKAGES=(
   xorg-server xorg-xinit xf86-input-libinput
   i3-wm i3status xsecurelock xss-lock dmenu dex network-manager-applet alacritty
   rofi libnotify   # launcher on $mod+space; notify-send for OSD/screenshot messages
-  # Desktop GUI settings: displays, bluetooth, sound, wallpaper (wifi: nm-applet above)
+  # Desktop GUI settings: displays, bluetooth, sound (+ tray icon), wallpaper (wifi: nm-applet above)
   # azote draws the wallpaper with feh on X11 and finds monitors via python-xlib
   # autorandr re-applies saved monitor layouts at login and on (un)plug
-  arandr autorandr blueman pavucontrol azote feh python-xlib
+  arandr autorandr blueman pavucontrol pasystray azote feh python-xlib
   # Desktop essentials: polkit agent (GUI password prompts), notifications,
   # keyring (secrets + SSH key passphrases) and its GUI, screenshots, ~/Documents etc.
   polkit-gnome dunst gnome-keyring seahorse maim xclip xdg-user-dirs
@@ -375,7 +375,7 @@ osd() { notify-send -a osd -u low -t 1500 -h string:x-dunst-stack-tag:osd -h "in
 # category, 4K (3840x2160) or, if the theme has none, at least 1920x1080 in 16:9.
 # Downloads go to ~/Pictures/Wallpapers; the theme and the order they were
 # downloaded in (for next/previous) live in ~/.config/hflinux. Setting one
-# writes ~/.fehbg, which i3 and autorandr's postswitch run at login/hotplug.
+# writes ~/.fehbg, which autorandr's postswitch runs at login (from i3) and on hotplug.
 wall_init() {
   WALL_DIR=$(xdg-user-dir PICTURES)/Wallpapers
   WALL_STATE=${XDG_CONFIG_HOME:-$HOME/.config}/hflinux
@@ -650,7 +650,8 @@ step_desktop() {
   #  - mod+Shift+e (stock: i3-nagbar "exit i3?") opens the power menu
   #  - volume keys (stock: pactl) and the bar's status_command go through
   #    hflinux-desktop, for the OSD and the brightness in the bar
-  #  - the bar sits at the top
+  #  - the bar sits at the top, its tray on the primary output (otherwise i3bar
+  #    may put it on an external monitor)
   # Tray apps (nm-applet, blueman) start through the stock config's `dex --autostart`.
   install_desktop_helper
   {
@@ -658,7 +659,7 @@ step_desktop() {
     sed -e "s/\bMod1\b/$I3_MOD/g" -e "/^bindsym \(\$mod\|$I3_MOD\)+\(l\|\$up\) /d" \
         -e "/^bindsym \(\$mod\|$I3_MOD\)+\(d\|space\|Shift+e\) /d" \
         -e '/^bindsym XF86Audio\(RaiseVolume\|LowerVolume\|Mute\) /d' \
-        -e 's/^\([[:space:]]*\)status_command i3status$/\1status_command hflinux-desktop status\n\1position top/' \
+        -e 's/^\([[:space:]]*\)status_command i3status$/\1status_command hflinux-desktop status\n\1position top\n\1tray_output primary/' \
         -e '/^exec .*xss-lock/d' -e "s/^font pango:.*/font pango:$UI_FONT $UI_FONT_SIZE/" /etc/i3/config
     cat <<EOF
 
@@ -671,8 +672,10 @@ workspace_layout tabbed
 # FIX!", white) flashed while picom faded the lock screen out on unlock
 exec --no-startup-id xss-lock --transfer-sleep-lock -- env XSECURELOCK_FONT="$UI_FONT:size=$UI_FONT_SIZE" XSECURELOCK_COMPOSITE_OBSCURER=0 xsecurelock
 bindsym $I3_MOD+l exec --no-startup-id loginctl lock-session
-# Wallpaper: ~/.fehbg, written by hflinux-desktop wallpaper or by azote (via feh)
-exec --no-startup-id sh -c '[ -x ~/.fehbg ] && exec ~/.fehbg'
+# Wallpaper: ~/.fehbg, written by hflinux-desktop wallpaper or by azote (via feh).
+# Run through the autorandr hook, which ends with ~/.fehbg: autorandr skips the
+# hook at login when the layout is unchanged, and the color depth cap must apply
+exec --no-startup-id ~/.config/autorandr/postswitch
 # Next / previous wallpaper on the theme (wallhaven.cc), show it in its folder
 bindsym $I3_MOD+bracketright exec --no-startup-id hflinux-desktop wallpaper next
 bindsym $I3_MOD+bracketleft exec --no-startup-id hflinux-desktop wallpaper prev
@@ -814,9 +817,18 @@ EOF
 
   # Monitors: lay them out with arandr, then `autorandr --save <name>`. autorandr
   # re-applies the matching profile at login (xdg autostart, via dex) and on
-  # hotplug (udev rule). This hook redraws the wallpaper for the new layout.
+  # hotplug (udev rule). This hook caps the color depth and redraws the
+  # wallpaper for the new layout; i3 also runs it at login.
   write_once ~/.config/autorandr/postswitch <<'EOF'
 #!/bin/sh
+# Cap every output at 8 bpc. X11 draws 8 bits per channel, so more on the link
+# adds nothing, and i915 defaults HDMI to the deepest color the EDID claims:
+# 12 bpc runs 1080p60 at 222.75 MHz TMDS, at the edge of old TVs' 225 MHz
+# limit, and the screen goes black. Disconnected outputs keep the value for
+# when something is plugged in.
+for o in $(xrandr | awk '/connected/ {print $1}'); do
+  xrandr --output "$o" --set "max bpc" 8 2>/dev/null
+done
 [ -x ~/.fehbg ] && exec ~/.fehbg
 EOF
   chmod +x ~/.config/autorandr/postswitch
