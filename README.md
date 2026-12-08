@@ -120,7 +120,7 @@ Packages:
   - UI font: Source Sans 3 at 10.5 pt (14 px) for i3 (tabs and bar), rofi, notifications (`~/.config/dunst/dunstrc`), the lock screen prompt, GTK and the default `sans-serif`. Monospace: Iosevka Nerd Font 11 for alacritty, `monospace` and the shortcut list (`Mod+Shift+/`, so its columns line up). Both are variables at the top of `setup.sh`.
   - `~/.config/fontconfig/fonts.conf` puts them first and falls back to Noto for Arabic, Hebrew, CJK and emoji.
 - **Tools:** maim + xclip (screenshots, clipboard), evince (PDF), brightnessctl, power-profiles-daemon, fwupd, docker + compose + buildx.
-- **Desktop extras:** picom (compositor, no tearing; starts via its xdg autostart, except in VirtualBox where it flickers), playerctl (media keys), brightnessctl (brightness keys), udiskie (USB automount + tray icon), nwg-look (GTK theme, icons, cursor, font and dark mode).
+- **Desktop extras:** picom (compositor, no tearing; starts via its xdg autostart, except in VirtualBox where it flickers; its stock config in `~/.config/picom/picom.conf` with fading off, so menus and workspace switches appear at once; shadows and opacity as shipped), playerctl (media keys), brightnessctl (brightness keys), udiskie (USB automount + tray icon), nwg-look (GTK theme, icons, cursor, font and dark mode).
   - Dark by default: Adwaita-dark + "prefer dark" (dconf and `~/.config/gtk-{3,4}.0/settings.ini`, written only on the first run; GTK 4.20+ reads `gtk-interface-color-scheme=dark`, added on re-runs where the GTK4 file still has only the old `gtk-application-prefer-dark-theme=1`). To change it, in nwg-look pick a dark theme (e.g. Adwaita-dark) and set the color scheme to "prefer dark". It is stored in dconf, and the GTK portal (`~/.config/xdg-desktop-portal/portals.conf`) passes it to Chrome/Firefox, so sites using `prefers-color-scheme` switch to dark. In Chrome, leave Settings → Appearance → Mode on "Device".
   - Icons: Papirus-Dark (`ICON_THEME` in `setup.sh`), set in dconf and both `settings.ini` files unless they already name an icon theme, so it also reaches systems set up before it. Change it in nwg-look. Qt apps keep their own icons.
 - **Apps:** firefox, google-chrome, VS Code, zed, tailscale, remmina + freerdp (RDP), vlc (all plugins), keepassxc, discord, telegram, dbeaver, anydesk, sublime-text (from Sublime HQ's pacman repo, added with its signing key).
@@ -137,7 +137,7 @@ After it finishes:
 |---|---|
 | `Mod+Space` | Launcher (rofi): type part of an app's name, Enter. It also lists Lock screen, Suspend, Log out, Reboot, Power off, Keyboard shortcuts, Save monitor layout, Next / Previous wallpaper, Wallpaper theme and Show wallpaper in folder (e.g. type `susp`). `Ctrl+Tab` switches to commands / open windows. |
 | `Mod+D` | Focus tiling ↔ floating (stock `Mod+Space`). |
-| `Mod+Tab` | Previous workspace (press again to come back). |
+| `Mod+Tab` | Window switcher, like Alt+Tab on Windows: the windows of every workspace and monitor, most recently used first, the previous one selected. Hold `Mod`: `Tab` moves down, `Shift` up; release `Mod` to go there, `Esc` cancels. A quick `Mod+Tab` toggles between the last two windows. Scratchpad windows aren't listed. |
 | `Mod+Ctrl+Arrows` | Move the current workspace to the monitor in that direction. |
 | `Mod+L` | Lock the screen. |
 | `Mod+Shift+E` | Power menu: lock, suspend, log out, reboot, power off (stock: "exit i3?" bar). |

@@ -42,6 +42,7 @@ PACMAN_PACKAGES=(
   rofi libnotify   # launcher on $mod+space; notify-send for OSD/screenshot messages
   # Desktop GUI settings: displays, bluetooth, sound (+ tray icon), wallpaper (wifi: nm-applet above)
   # azote draws the wallpaper with feh on X11 and finds monitors via python-xlib
+  # (also used by the Mod+Tab window switcher)
   # autorandr re-applies saved monitor layouts at login and on (un)plug
   arandr autorandr blueman pavucontrol pasystray azote feh python-xlib
   # Desktop essentials: polkit agent (GUI password prompts), notifications,
@@ -359,6 +360,8 @@ install_desktop_helper() {
 #   save-layout     save the connected monitors' layout as an autorandr profile
 #   power           menu: lock, suspend, log out, reboot, power off
 #   keys            list of the keyboard shortcuts (type to filter, Esc closes)
+#   switch          window switcher (Mod+Tab), see switch_window
+#   focus-history   window focus logger for switch (started by the i3 config)
 #   wallpaper next|prev|new|theme|show
 #                   wallpapers from wallhaven.cc on a theme: next (downloads a
 #                   new one after the newest), previous, new, change the theme,
@@ -493,7 +496,94 @@ wall_show() {
     xdg-open "${cur%/*}"
 }
 
+# --- Window switcher (Mod+Tab) ----------------------------------------------
+# i3 keeps the focus order per container only (and _NET_CLIENT_LIST_STACKING
+# is its render order), so focus-history, started from the i3 config, logs
+# every window focus: X window ids, most recent first.
+FOCUS_HIST=${XDG_RUNTIME_DIR:-/tmp}/hflinux-focus-history
+focus_history() {
+  exec 9>"$FOCUS_HIST.lock"
+  flock -n 9 || exit 0   # one logger, also across i3 restarts
+  touch "$FOCUS_HIST"
+  while i3-msg -t get_version >/dev/null 2>&1; do   # i3 restart: subscribe again
+    # The window focused now first: no event comes until focus moves
+    { i3-msg -t get_tree | jq -r '.. | select(.focused? == true) | .window // empty'
+      i3-msg -t subscribe -m '["window"]' 2>/dev/null |
+        jq --unbuffered -r 'select(.change == "focus") | .container.window // empty'
+    } | while read -r id; do
+        { echo "$id"; grep -vx "$id" "$FOCUS_HIST" | head -n 200; } >"$FOCUS_HIST.tmp"
+        mv "$FOCUS_HIST.tmp" "$FOCUS_HIST"
+      done
+    sleep 1
+  done
+}
+# Rofi only sees a key release if it saw the press, and Mod was pressed before
+# it started, so it can't tell when Mod goes up. This polls Mod (Mod4 = Super)
+# while rofi runs and, while it's up, taps Super_L every 50 ms: rofi accepts on
+# that. No waiting for rofi's keyboard grab: with a quick Mod+Tab, Mod can be
+# up while i3 still grabs the keyboard (Tab held), and a grab check can't tell
+# whose grab it is. Taps that miss rofi go to i3 or an app, where a lone Super
+# tap does nothing.
+switch_wait_mod_release() {   # switch_wait_mod_release ROFI_PID
+  python3 - "$1" <<'PY'
+import sys, time
+from Xlib import X, XK, display
+from Xlib.ext import xtest
+stat = "/proc/%s/stat" % sys.argv[1]
+def rofi_running():   # rofi stays a zombie until the shell waits for it
+    try:
+        with open(stat) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+d = display.Display()
+root = d.screen().root
+key = d.keysym_to_keycode(XK.string_to_keysym("Super_L"))
+while rofi_running():
+    if root.query_pointer().mask & X.Mod4Mask:
+        time.sleep(0.01)
+    else:
+        xtest.fake_input(d, X.KeyPress, key)
+        xtest.fake_input(d, X.KeyRelease, key)
+        d.sync()
+        time.sleep(0.05)
+PY
+}
+# Windows on every workspace and monitor, most recently focused first, the
+# previous one selected: Tab moves down, Shift up, releasing Mod focuses it (i3
+# switches workspace and monitor), Esc cancels. Scratchpad windows are left out.
+switch_window() {
+  local ids=() labels=() id label sel
+  exec 9>"$FOCUS_HIST.switch.lock"
+  flock -n 9 || exit 0   # a second Tab before rofi has the keyboard
+  touch "$FOCUS_HIST"
+  while IFS=$'\t' read -r id label; do ids+=("$id"); labels+=("$label"); done < <(
+    i3-msg -t get_tree | jq -r --rawfile h "$FOCUS_HIST" '
+      ($h | split("\n") | map(select(. != "")) | to_entries
+          | map({key: .value, value: .key}) | from_entries) as $rank
+      | [.nodes[] | select(.name != "__i3") | .nodes[] | select(.type == "con")
+         | .nodes[] | .name as $ws | recurse(.nodes[], .floating_nodes[])
+         | select(.window != null)
+         | {id: .window, focused, ws: $ws,
+            label: "\($ws)   \(.window_properties.class // "")   \(.name // "" | gsub("\\s+"; " "))"}]
+      | sort_by(if .focused then -1 else ($rank[.id | tostring] // 1e9) end)
+      | .[] | "\(.id)\t\(.label)"')
+  (( ${#ids[@]} > 1 )) || exit 0
+  # The launcher's box without the input line, wider for window titles
+  sel=$(printf '%s\n' "${labels[@]}" |
+        rofi -dmenu -format i -selected-row 1 -no-custom \
+          -kb-accept-entry '!Super_L,Return,KP_Enter' \
+          -kb-row-down 'Super+Tab,Down,Super+Down' -kb-row-up 'Super+Shift_L,Super+Shift_R,Up,Super+Up' \
+          -kb-element-next '' -kb-element-prev '' -kb-cancel 'Escape,Super+Escape' \
+          -theme-str 'window { width: 45em; } mainbox { children: [ listview ]; }' &
+        switch_wait_mod_release $! >/dev/null 2>&1
+        wait $!) || exit 0
+  [[ $sel =~ ^[0-9]+$ ]] && i3-msg -q "[id=${ids[sel]}] focus"
+}
+
 case ${1-} in
+  switch) switch_window ;;
+  focus-history) focus_history ;;
   status)
     # i3status has no brightness module: its volume format ends in @BR@
     i3status | while IFS= read -r line; do
@@ -571,7 +661,8 @@ Mod+Arrows           focus window
 Mod+Shift+Arrows     move window
 Mod+1..0             go to workspace
 Mod+Shift+1..0       move window to workspace
-Mod+Tab              previous workspace
+Mod+Tab              switch window, all workspaces and monitors
+                     (Tab down, Shift up, release Mod to go, Esc cancels)
 Mod+Ctrl+Arrows      move workspace to the monitor in that direction
 Mod+H / Mod+V        next window: split horizontally / vertically
 Mod+W / Mod+S        layout tabbed / stacked
@@ -608,7 +699,7 @@ KEYS
       show) wall_show ;;
       *) echo "usage: hflinux-desktop wallpaper next|prev|new|theme|show" >&2; exit 2 ;;
     esac ;;
-  *) echo "usage: hflinux-desktop status | osd ACTION | shot MODE | save-layout | power | keys | wallpaper ACTION" >&2; exit 2 ;;
+  *) echo "usage: hflinux-desktop status | osd ACTION | shot MODE | save-layout | power | keys | switch | focus-history | wallpaper ACTION" >&2; exit 2 ;;
 esac
 EOF
   } | sudo install -m 0755 /dev/stdin /usr/local/bin/hflinux-desktop
@@ -691,8 +782,10 @@ exec --no-startup-id udiskie --tray
 # commands / open windows. Focus tiling <-> floating moved to $I3_MOD+d.
 bindsym $I3_MOD+space exec --no-startup-id rofi -show drun
 bindsym $I3_MOD+d focus mode_toggle
-# mod+Tab (like Cmd+Tab): back to the previous workspace (again to return)
-bindsym $I3_MOD+Tab workspace back_and_forth
+# mod+Tab (like Alt+Tab on Windows): windows of every workspace and monitor,
+# most recent first; focus-history logs the order it needs
+exec --no-startup-id hflinux-desktop focus-history
+bindsym $I3_MOD+Tab exec --no-startup-id hflinux-desktop switch
 # mod+Ctrl+arrows: move the current workspace to the monitor in that direction
 # (mod+arrows focuses windows, mod+Shift+arrows moves them)
 bindsym $I3_MOD+Ctrl+Left move workspace to output left
@@ -941,6 +1034,15 @@ if [[ -z $DISPLAY && $XDG_VTNR == 1 ]]; then
 fi
 EOF
 
+  # picom: its stock config without fading (~330 ms in and out: it delayed the
+  # Mod+Tab switcher, rofi menus and workspace switches). Not no-fading-openclose:
+  # it skips create/destroy only, and i3 hides/shows windows on workspace switch.
+  # Shadows and opacity stay as shipped.
+  sed 's/^fading = true;$/fading = false;/' /etc/xdg/picom.conf |
+    write_once ~/.config/picom/picom.conf
+  if ! grep -q '^fading = false;' ~/.config/picom/picom.conf; then
+    warn "~/.config/picom/picom.conf: windows still fade in and out (fading)"
+  fi
   # picom in VirtualBox (no real GPU) flickers and leaves black areas. Its
   # autostart entry is overridden there; on real hardware it runs.
   if is_vbox; then
