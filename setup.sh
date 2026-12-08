@@ -802,7 +802,9 @@ exec --no-startup-id /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
 exec --no-startup-id udiskie --tray
 # Launcher (Spotlight-like): apps by name, fuzzy search; Ctrl+Tab switches to
 # commands / open windows. Focus tiling <-> floating moved to $I3_MOD+d.
-bindsym $I3_MOD+space exec --no-startup-id rofi -show drun
+# -no-custom: Enter with no match does nothing (rofi would run the typed text
+# and, if there's no such command, show an error that ignores keys for ~2 s)
+bindsym $I3_MOD+space exec --no-startup-id rofi -show drun -no-custom
 bindsym $I3_MOD+d focus mode_toggle
 # mod+Tab (like Alt+Tab on Windows): windows of every workspace and monitor,
 # most recent first; focus-history logs the order it needs
@@ -937,6 +939,8 @@ element selected.normal, element selected.active, element selected.urgent {
     text-color: #ffffff;
 }
 element-text { background-color: inherit; text-color: inherit; highlight: bold; }
+/* Messages (e.g. errors): the built-in theme's textbox color is dark blue */
+textbox { text-color: #bbbbbb; }
 EOF
   if ! i3 -C -c ~/.config/i3/config >/dev/null 2>&1; then
     warn "~/.config/i3/config has errors. Check them with: i3 -C -c ~/.config/i3/config"
