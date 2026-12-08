@@ -137,6 +137,7 @@ After it finishes:
 | `Mod+Space` | Launcher (rofi): type part of an app's name, Enter. It also lists Lock screen, Suspend, Log out, Reboot, Power off, Keyboard shortcuts, Save monitor layout, Next / Previous wallpaper, Wallpaper theme and Show wallpaper in folder (e.g. type `susp`). `Ctrl+Tab` switches to commands / open windows. |
 | `Mod+D` | Focus tiling ↔ floating (stock `Mod+Space`). |
 | `Mod+Tab` | Previous workspace (press again to come back). |
+| `Mod+Ctrl+Arrows` | Move the current workspace to the monitor in that direction. |
 | `Mod+L` | Lock the screen. |
 | `Mod+Shift+E` | Power menu: lock, suspend, log out, reboot, power off (stock: "exit i3?" bar). |
 | `Print` | Screenshot of a region → clipboard. |

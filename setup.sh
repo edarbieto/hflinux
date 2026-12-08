@@ -570,6 +570,7 @@ Mod+Shift+Arrows     move window
 Mod+1..0             go to workspace
 Mod+Shift+1..0       move window to workspace
 Mod+Tab              previous workspace
+Mod+Ctrl+Arrows      move workspace to the monitor in that direction
 Mod+H / Mod+V        next window: split horizontally / vertically
 Mod+W / Mod+S        layout tabbed / stacked
 Mod+E                layout split (toggle direction)
@@ -690,6 +691,12 @@ bindsym $I3_MOD+space exec --no-startup-id rofi -show drun
 bindsym $I3_MOD+d focus mode_toggle
 # mod+Tab (like Cmd+Tab): back to the previous workspace (again to return)
 bindsym $I3_MOD+Tab workspace back_and_forth
+# mod+Ctrl+arrows: move the current workspace to the monitor in that direction
+# (mod+arrows focuses windows, mod+Shift+arrows moves them)
+bindsym $I3_MOD+Ctrl+Left move workspace to output left
+bindsym $I3_MOD+Ctrl+Down move workspace to output down
+bindsym $I3_MOD+Ctrl+Up move workspace to output up
+bindsym $I3_MOD+Ctrl+Right move workspace to output right
 # Screenshots: Print = region to clipboard, Shift+Print = region to
 # ~/Pictures/Screenshots, Ctrl+Print = whole screen to ~/Pictures/Screenshots
 bindsym Print exec --no-startup-id hflinux-desktop shot region-clip
