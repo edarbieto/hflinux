@@ -52,6 +52,7 @@ PACMAN_PACKAGES=(
   # Chrome/Firefox, so websites follow it via prefers-color-scheme)
   picom playerctl udiskie nwg-look dconf xdg-desktop-portal-gtk
   gnome-themes-extra   # provides the Adwaita-dark theme name for GTK3
+  papirus-icon-theme   # ICON_THEME below
   # Fonts: Latin, Cyrillic, Greek, Arabic, Hebrew, Indic... + CJK + emoji,
   # and metric-compatible Arial/Times/Courier for documents
   noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-dejavu ttf-liberation
@@ -101,6 +102,7 @@ X11_LAYOUT=us; X11_VARIANT=altgr-intl; X11_OPTIONS=altwin:swap_lalt_lwin
 # Sizes in points: 10.5 pt = 14 px at 96 dpi.
 UI_FONT="Source Sans 3";       UI_FONT_SIZE=10.5
 MONO_FONT="Iosevka Nerd Font"; MONO_FONT_SIZE=11
+ICON_THEME=Papirus-Dark   # GTK icons (from papirus-icon-theme)
 GIT_DEFAULT_BRANCH=master
 
 # --- Helpers ------------------------------------------------------------------
@@ -1020,8 +1022,25 @@ size = $MONO_FONT_SIZE
 EOF
   write_once ~/.config/gtk-4.0/settings.ini <<'EOF'
 [Settings]
-gtk-application-prefer-dark-theme=1
+gtk-interface-color-scheme=dark
 EOF
+  # GTK >= 4.20 ignores gtk-application-prefer-dark-theme (pavucontrol came up
+  # light): carry a dark choice written that way over to the new key.
+  if grep -q '^gtk-application-prefer-dark-theme=1' ~/.config/gtk-4.0/settings.ini &&
+     ! grep -q '^gtk-interface-color-scheme=' ~/.config/gtk-4.0/settings.ini; then
+    echo 'gtk-interface-color-scheme=dark' >>~/.config/gtk-4.0/settings.ini
+  fi
+  # Icons are added apart from the theme so systems set up before them get
+  # them too. A gtk-icon-theme-name line (ours or nwg-look's) means an icon
+  # theme was already chosen: leave it.
+  if ! grep -q '^gtk-icon-theme-name=' ~/.config/gtk-3.0/settings.ini; then
+    gsettings set org.gnome.desktop.interface icon-theme "$ICON_THEME" ||
+      warn "Could not set the icon theme in dconf (no session bus?). Use nwg-look."
+    local f
+    for f in ~/.config/gtk-{3,4}.0/settings.ini; do
+      grep -q '^gtk-icon-theme-name=' "$f" || echo "gtk-icon-theme-name=$ICON_THEME" >>"$f"
+    done
+  fi
   # Notifications (OSD, screenshots, wallpaper) in the UI font; dunst's own
   # default is "Monospace 8". Everything else keeps dunst's defaults.
   write_once ~/.config/dunst/dunstrc <<EOF
