@@ -550,8 +550,12 @@ while rofi_running():
 PY
 }
 # Windows on every workspace and monitor, most recently focused first, the
-# previous one selected: Tab moves down, Shift up, releasing Mod focuses it (i3
-# switches workspace and monitor), Esc cancels. Scratchpad windows are left out.
+# first one (the previous window) selected. With Mod held: typing filters
+# (each word a substring, keeps that order; Backspace erases), Tab moves
+# down, Shift up, releasing Mod focuses the selected one (i3 switches
+# workspace and monitor), Esc cancels. The focused window isn't listed: rofi selects the first match
+# after every keystroke, which must not be the window you're in. Scratchpad
+# windows are left out.
 # switch_window app: only the focused window's program (same WM_CLASS class),
 # like Cmd+` on a Mac (Mod+`; ` moves down too).
 switch_window() {
@@ -570,18 +574,25 @@ switch_window() {
          | {id: .window, focused, ws: $ws, class: (.window_properties.class // ""),
             title: (.name // "" | gsub("\\s+"; " "))}]
       | (map(select(.focused)) | first.class) as $cur
+      | map(select(.focused | not))
       | if $app then map(select(.class == $cur)) else . end
       | map(.label = if $app then "\(.ws)   \(.title)" else "\(.ws)   \(.class)   \(.title)" end)
-      | sort_by(if .focused then -1 else ($rank[.id | tostring] // 1e9) end)
+      | sort_by($rank[.id | tostring] // 1e9)
       | .[] | "\(.id)\t\(.label)"')
-  (( ${#ids[@]} > 1 )) || exit 0
-  # The launcher's box without the input line, wider for window titles
+  (( ${#ids[@]} )) || exit 0
+  # The launcher's box, wider for window titles. Mod is held, so every key
+  # arrives with Super: Backspace needs its own binding (letters type as is).
+  # No -no-custom: accepting with no match prints -1 and closes; with
+  # -no-custom rofi would stay open. -no-sort: matches keep the recent-first
+  # order; with that, fuzzy matching put loose hits first ("disc" matched a
+  # browser title with d..i..s..c in it before Discord), so words as substrings.
   sel=$(printf '%s\n' "${labels[@]}" |
-        rofi -dmenu -format i -selected-row 1 -no-custom \
+        rofi -dmenu -format i -i -no-sort -matching normal \
           -kb-accept-entry '!Super_L,Return,KP_Enter' \
+          -kb-remove-char-back 'BackSpace,Super+BackSpace,Shift+BackSpace' \
           -kb-row-down 'Super+Tab,Super+grave,Down,Super+Down' -kb-row-up 'Super+Shift_L,Super+Shift_R,Up,Super+Up' \
           -kb-element-next '' -kb-element-prev '' -kb-cancel 'Escape,Super+Escape' \
-          -theme-str 'window { width: 45em; } mainbox { children: [ listview ]; }' &
+          -theme-str 'window { width: 45em; }' &
         switch_wait_mod_release $! >/dev/null 2>&1
         wait $!) || exit 0
   [[ $sel =~ ^[0-9]+$ ]] && i3-msg -q "[id=${ids[sel]}] focus"
@@ -667,8 +678,9 @@ Mod+Arrows           focus window
 Mod+Shift+Arrows     move window
 Mod+1..0             go to workspace
 Mod+Shift+1..0       move window to workspace
-Mod+Tab              switch window, all workspaces and monitors
-                     (Tab down, Shift up, release Mod to go, Esc cancels)
+Mod+Tab              switch window, all workspaces and monitors (Mod
+                     held: type to filter, Tab down, Shift up, release
+                     Mod to go, Esc cancels)
 Mod+`                same, only the current program's windows
 Mod+Ctrl+Arrows      move workspace to the monitor in that direction
 Mod+H / Mod+V        next window: split horizontally / vertically
