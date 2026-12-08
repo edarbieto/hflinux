@@ -360,7 +360,7 @@ install_desktop_helper() {
 #   save-layout     save the connected monitors' layout as an autorandr profile
 #   power           menu: lock, suspend, log out, reboot, power off
 #   keys            list of the keyboard shortcuts (type to filter, Esc closes)
-#   switch          window switcher (Mod+Tab), see switch_window
+#   switch [app]    window switcher (Mod+Tab; app: Mod+`), see switch_window
 #   focus-history   window focus logger for switch (started by the i3 config)
 #   wallpaper next|prev|new|theme|show
 #                   wallpapers from wallhaven.cc on a theme: next (downloads a
@@ -552,20 +552,26 @@ PY
 # Windows on every workspace and monitor, most recently focused first, the
 # previous one selected: Tab moves down, Shift up, releasing Mod focuses it (i3
 # switches workspace and monitor), Esc cancels. Scratchpad windows are left out.
+# switch_window app: only the focused window's program (same WM_CLASS class),
+# like Cmd+` on a Mac (Mod+`; ` moves down too).
 switch_window() {
-  local ids=() labels=() id label sel
+  local app=false ids=() labels=() id label sel
+  [[ ${1-} == app ]] && app=true
   exec 9>"$FOCUS_HIST.switch.lock"
   flock -n 9 || exit 0   # a second Tab before rofi has the keyboard
   touch "$FOCUS_HIST"
   while IFS=$'\t' read -r id label; do ids+=("$id"); labels+=("$label"); done < <(
-    i3-msg -t get_tree | jq -r --rawfile h "$FOCUS_HIST" '
+    i3-msg -t get_tree | jq -r --rawfile h "$FOCUS_HIST" --argjson app "$app" '
       ($h | split("\n") | map(select(. != "")) | to_entries
           | map({key: .value, value: .key}) | from_entries) as $rank
       | [.nodes[] | select(.name != "__i3") | .nodes[] | select(.type == "con")
          | .nodes[] | .name as $ws | recurse(.nodes[], .floating_nodes[])
          | select(.window != null)
-         | {id: .window, focused, ws: $ws,
-            label: "\($ws)   \(.window_properties.class // "")   \(.name // "" | gsub("\\s+"; " "))"}]
+         | {id: .window, focused, ws: $ws, class: (.window_properties.class // ""),
+            title: (.name // "" | gsub("\\s+"; " "))}]
+      | (map(select(.focused)) | first.class) as $cur
+      | if $app then map(select(.class == $cur)) else . end
+      | map(.label = if $app then "\(.ws)   \(.title)" else "\(.ws)   \(.class)   \(.title)" end)
       | sort_by(if .focused then -1 else ($rank[.id | tostring] // 1e9) end)
       | .[] | "\(.id)\t\(.label)"')
   (( ${#ids[@]} > 1 )) || exit 0
@@ -573,7 +579,7 @@ switch_window() {
   sel=$(printf '%s\n' "${labels[@]}" |
         rofi -dmenu -format i -selected-row 1 -no-custom \
           -kb-accept-entry '!Super_L,Return,KP_Enter' \
-          -kb-row-down 'Super+Tab,Down,Super+Down' -kb-row-up 'Super+Shift_L,Super+Shift_R,Up,Super+Up' \
+          -kb-row-down 'Super+Tab,Super+grave,Down,Super+Down' -kb-row-up 'Super+Shift_L,Super+Shift_R,Up,Super+Up' \
           -kb-element-next '' -kb-element-prev '' -kb-cancel 'Escape,Super+Escape' \
           -theme-str 'window { width: 45em; } mainbox { children: [ listview ]; }' &
         switch_wait_mod_release $! >/dev/null 2>&1
@@ -582,7 +588,7 @@ switch_window() {
 }
 
 case ${1-} in
-  switch) switch_window ;;
+  switch) switch_window "${2-}" ;;
   focus-history) focus_history ;;
   status)
     # i3status has no brightness module: its volume format ends in @BR@
@@ -663,6 +669,7 @@ Mod+1..0             go to workspace
 Mod+Shift+1..0       move window to workspace
 Mod+Tab              switch window, all workspaces and monitors
                      (Tab down, Shift up, release Mod to go, Esc cancels)
+Mod+`                same, only the current program's windows
 Mod+Ctrl+Arrows      move workspace to the monitor in that direction
 Mod+H / Mod+V        next window: split horizontally / vertically
 Mod+W / Mod+S        layout tabbed / stacked
@@ -699,7 +706,7 @@ KEYS
       show) wall_show ;;
       *) echo "usage: hflinux-desktop wallpaper next|prev|new|theme|show" >&2; exit 2 ;;
     esac ;;
-  *) echo "usage: hflinux-desktop status | osd ACTION | shot MODE | save-layout | power | keys | switch | focus-history | wallpaper ACTION" >&2; exit 2 ;;
+  *) echo "usage: hflinux-desktop status | osd ACTION | shot MODE | save-layout | power | keys | switch [app] | focus-history | wallpaper ACTION" >&2; exit 2 ;;
 esac
 EOF
   } | sudo install -m 0755 /dev/stdin /usr/local/bin/hflinux-desktop
@@ -786,6 +793,9 @@ bindsym $I3_MOD+d focus mode_toggle
 # most recent first; focus-history logs the order it needs
 exec --no-startup-id hflinux-desktop focus-history
 bindsym $I3_MOD+Tab exec --no-startup-id hflinux-desktop switch
+# mod+grave (the key left of 1, like Cmd+grave on a Mac): the same, only the
+# focused program's windows
+bindsym $I3_MOD+grave exec --no-startup-id hflinux-desktop switch app
 # mod+Ctrl+arrows: move the current workspace to the monitor in that direction
 # (mod+arrows focuses windows, mod+Shift+arrows moves them)
 bindsym $I3_MOD+Ctrl+Left move workspace to output left

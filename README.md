@@ -138,6 +138,7 @@ After it finishes:
 | `Mod+Space` | Launcher (rofi): type part of an app's name, Enter. It also lists Lock screen, Suspend, Log out, Reboot, Power off, Keyboard shortcuts, Save monitor layout, Next / Previous wallpaper, Wallpaper theme and Show wallpaper in folder (e.g. type `susp`). `Ctrl+Tab` switches to commands / open windows. |
 | `Mod+D` | Focus tiling ↔ floating (stock `Mod+Space`). |
 | `Mod+Tab` | Window switcher, like Alt+Tab on Windows: the windows of every workspace and monitor, most recently used first, the previous one selected. Hold `Mod`: `Tab` moves down, `Shift` up; release `Mod` to go there, `Esc` cancels. A quick `Mod+Tab` toggles between the last two windows. Scratchpad windows aren't listed. |
+| ``Mod+` `` | The same, only the windows of the focused program (same window class), like ``Cmd+` `` on a Mac. |
 | `Mod+Ctrl+Arrows` | Move the current workspace to the monitor in that direction. |
 | `Mod+L` | Lock the screen. |
 | `Mod+Shift+E` | Power menu: lock, suspend, log out, reboot, power off (stock: "exit i3?" bar). |
