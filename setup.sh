@@ -677,7 +677,7 @@ Mod+Shift+Q          close window
 Mod+Arrows           focus window
 Mod+Shift+Arrows     move window
 Mod+1..0             go to workspace
-Mod+Shift+1..0       move window to workspace
+Mod+Shift+1..0       move window to workspace and go there
 Mod+Tab              switch window, all workspaces and monitors (Mod
                      held: type to filter, Tab down, Shift up, release
                      Mod to go, Esc cancels)
@@ -761,6 +761,8 @@ step_desktop() {
   #  - mod+space (stock: focus mode_toggle) opens the launcher; mod+d (stock:
   #    dmenu) takes over focus mode_toggle
   #  - mod+Shift+e (stock: i3-nagbar "exit i3?") opens the power menu
+  #  - mod+Shift+1..0 (move window to workspace) also goes there: focus follows
+  #    the window (stock: you stay behind)
   #  - volume keys (stock: pactl) and the bar's status_command go through
   #    hflinux-desktop, for the OSD and the brightness in the bar
   #  - the bar sits at the top, its tray on the primary output (otherwise i3bar
@@ -772,6 +774,7 @@ step_desktop() {
     sed -e "s/\bMod1\b/$I3_MOD/g" -e "/^bindsym \(\$mod\|$I3_MOD\)+\(l\|\$up\) /d" \
         -e "/^bindsym \(\$mod\|$I3_MOD\)+\(d\|space\|Shift+e\) /d" \
         -e '/^bindsym XF86Audio\(RaiseVolume\|LowerVolume\|Mute\) /d' \
+        -e 's/^\(bindsym .* move container to workspace number \([$]ws[0-9]*\)\)$/\1; workspace number \2/' \
         -e 's/^\([[:space:]]*\)status_command i3status$/\1status_command hflinux-desktop status\n\1position top\n\1tray_output primary/' \
         -e '/^exec .*xss-lock/d' -e "s/^font pango:.*/font pango:$UI_FONT $UI_FONT_SIZE/" /etc/i3/config
     cat <<EOF
